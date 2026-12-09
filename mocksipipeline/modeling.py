@@ -86,9 +86,9 @@ def convolve_with_response(cube, channel, include_gain=False):
                                           physical_types='em.wl').wcs
     else:
         new_wcs = extend_celestial_wcs(cube[0].wcs.low_level_wcs,
-                                       channel.wavelength,
+                                       (channel.wavelength,
                                        'wavelength',
-                                       'em.wl')
+                                       'em.wl'))
 
     return ndcube.NDCube(data_interp, wcs=new_wcs, meta=meta, unit=unit)
 
