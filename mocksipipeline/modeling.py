@@ -325,7 +325,7 @@ def _charge_spreading_kernel(width, oversample, x_shift=0, y_shift=0):
 
 def compute_flux_point_source(intensity, location, channels, blur=None, **kwargs):
     """
-    Compute flux for each channel from a point source.
+    Compute flux, per detector pixel, for each channel from a point source.
     """
     include_gain = kwargs.pop('include_gain', False)
     pix_grid, _, _ = channels[0].get_wcs(location.observer, **kwargs).world_to_pixel(location, channels[0].wavelength)
@@ -335,7 +335,15 @@ def compute_flux_point_source(intensity, location, channels, blur=None, **kwargs
         flux = convolve_with_response(intensity, channel, include_gain=include_gain)
         flux.meta['spectral_order'] = channel.spectral_order
         _pix_grid, _, _ = channel.get_wcs(location.observer, **kwargs).world_to_pixel(location, channel.wavelength)
-        flux_total += np.interp(pix_grid, _pix_grid, flux.data)
+        if channel.spectral_order != 0:
+            # NOTE: convolve_with_response returns the flux per wavelength bin, but the bins of the
+            # dispersed orders are only half a pixel wide (see Channel.wavelength). Divide by the
+            # bin width in pixels to get the flux per pixel.
+            flux = ndcube.NDCube(flux.data / np.fabs(np.gradient(_pix_grid)),
+                                 wcs=flux.wcs, unit=flux.unit, meta=flux.meta)
+        # NOTE: Pixel decreases with wavelength for negative orders, but np.interp needs it to increase
+        idx = np.argsort(_pix_grid, kind='stable')
+        flux_total += np.interp(pix_grid, _pix_grid[idx], flux.data[idx])
         if blur is not None:
             flux = _blur_spectra(flux, blur, channel)
         cube_list.append((f'order_{channel.spectral_order}', flux))
